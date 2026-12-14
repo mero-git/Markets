@@ -13,8 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
-import re
-import sys
+import os
 
 import requests
 
@@ -43,38 +42,63 @@ YAHOO_CANDIDATES = [
     "^JN0U.JO",                                      # JSE Top 40 attempt
 ]
 
-TITLE_RE = re.compile(r"<title>(.*?)</title>", re.DOTALL | re.IGNORECASE)
+def _get(url: str, **kw):
+    """One request on a fresh connection, patient, with a single retry.
+
+    FRED's series pages are heavy and a shared pool made every probe time
+    out on the first pass, which looked like ten missing series when none of
+    them had actually been tested.
+    """
+    for attempt in (1, 2):
+        try:
+            with requests.Session() as sess:
+                return sess.get(url, headers=UA, timeout=45, **kw)
+        except Exception:
+            if attempt == 2:
+                raise
+    raise RuntimeError("unreachable")
 
 
 def probe_fred(series: str) -> None:
-    title = "?"
-    try:
-        page = requests.get(f"https://fred.stlouisfed.org/series/{series}",
-                            headers=UA, timeout=25)
-        if page.status_code == 404:
-            print(f"FRED {series:26} MISSING (404)")
-            return
-        m = TITLE_RE.search(page.text)
-        if m:
-            title = " ".join(m.group(1).split())
-    except Exception as exc:
-        title = f"(title fetch failed: {type(exc).__name__})"
+    """Report what FRED says the series IS, plus its latest observation.
+
+    The title comes from the metadata API when a key is available, because a
+    series that resolves while measuring something other than what you
+    assumed is the failure that matters.
+    """
+    api_key = os.environ.get("FRED_API_KEY", "").strip()
+    title = "(no FRED_API_KEY, title unverified)"
+    if api_key:
+        try:
+            meta = _get("https://api.stlouisfed.org/fred/series",
+                        params={"series_id": series, "api_key": api_key,
+                                "file_type": "json"})
+            if meta.status_code == 400:
+                print(f"FRED {series:26} DOES NOT EXIST (api 400)")
+                return
+            meta.raise_for_status()
+            row = (meta.json().get("seriess") or [{}])[0]
+            title = (f"{row.get('title','?')} | units={row.get('units_short','?')} "
+                     f"| freq={row.get('frequency_short','?')}")
+        except Exception as exc:
+            title = f"(metadata failed: {type(exc).__name__})"
 
     latest = "no data"
     try:
-        csv_resp = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv",
-                                params={"id": series, "cosd": "2026-10-01"},
-                                headers=UA, timeout=25)
+        csv_resp = _get("https://fred.stlouisfed.org/graph/fredgraph.csv",
+                        params={"id": series, "cosd": "2026-11-01"})
         csv_resp.raise_for_status()
-        rows = [r for r in csv.reader(io.StringIO(csv_resp.text))][1:]
+        rows = list(csv.reader(io.StringIO(csv_resp.text)))[1:]
         obs = [(r[0], r[1]) for r in rows if len(r) > 1 and r[1] not in (".", "")]
         if obs:
-            latest = f"{obs[-1][1]} on {obs[-1][0]} ({len(obs)} obs since Oct)"
+            latest = f"latest {obs[-1][1]} on {obs[-1][0]} ({len(obs)} obs since Nov)"
+        elif rows:
+            latest = "series exists but no observations in window"
     except Exception as exc:
         latest = f"(csv failed: {type(exc).__name__})"
 
     print(f"FRED {series:26} {latest}")
-    print(f"     {'':26} title: {title}")
+    print(f"     {'':26} {title}")
 
 
 def probe_yahoo(symbol: str) -> None:

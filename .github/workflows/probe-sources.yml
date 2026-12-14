@@ -20,4 +20,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install requests
-      - run: python scripts/probe_sources.py
+      - name: Probe
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: python scripts/probe_sources.py
