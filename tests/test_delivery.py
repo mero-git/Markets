@@ -67,6 +67,7 @@ def _narrative() -> BriefNarrative:
         ],
         canada_comment="Front end led the rally.",
         us_comment="Treasuries outran GoC by 9bp at the 10Y point.",
+        africa_comment="Naira drifted 0.84% weaker on the week to 1373.",
         model="test-model",
     )
 
@@ -86,6 +87,28 @@ class TestRender:
         _, html, _ = render_email(cfg, _snapshot(), _narrative(), NEWS, tier="self")
         assert html.index("Canada: rates") < html.index("United States")
 
+    def test_africa_section_states_the_credit_proxy_caveat(self, cfg):
+        # The section must never read as a Nigerian spread tracker.
+        _, html, _ = render_email(cfg, _snapshot(), _narrative(), NEWS, tier="self")
+        assert "Africa: macro, oil and sovereign credit" in html
+        assert "not a Nigerian spread" in html
+        assert "composite, not the CBN official window" in html
+
+    def test_africa_news_items_render_with_sources(self, cfg):
+        from marketbrief.news.search import NewsItem
+        news = NewsBundle(items=[], africa_items=[NewsItem(
+            headline="CBN holds the policy rate",
+            detail="Held at the December meeting.",
+            source_name="Reuters", url="https://reuters.com/africa/x1")])
+        _, html, text = render_email(cfg, _snapshot(), _narrative(), news, tier="self")
+        assert "CBN holds the policy rate" in html
+        assert "https://reuters.com/africa/x1" in html and "[Reuters]" in text
+
+    def test_africa_sits_after_us_and_before_news(self, cfg):
+        news = NewsBundle(items=NEWS.items)
+        _, html, _ = render_email(cfg, _snapshot(), _narrative(), news, tier="self")
+        assert html.index("United States") < html.index("Africa:") < html.index(">News<")
+
     def test_section_order_matches_house_style(self, cfg):
         news = NewsBundle(items=NEWS.items, calendar=NEWS.calendar)
         n = _narrative()
@@ -94,8 +117,8 @@ class TestRender:
         n.equities_comment = "TSX outperformed."
         n.watch_comment = "Canada CPI lands Tuesday."
         _, html, _ = render_email(cfg, _snapshot(), n, news, tier="self")
-        order = ["Canada: rates", "United States", "News", "FX and commodities",
-                 "Equities", "What to watch"]
+        order = ["Canada: rates", "United States", "Africa:", "News",
+                 "FX and commodities", "Equities", "What to watch"]
         found = [html.index(s) for s in order]
         assert found == sorted(found)
 

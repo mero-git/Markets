@@ -15,8 +15,8 @@ from .models import Auction, DataPoint, MarketSnapshot
 _ET = ZoneInfo("America/New_York")
 
 _SECTION_ORDER = [
-    "ca_rates", "us_rates", "credit", "fx", "commodities", "equities",
-    "volatility", "crypto",
+    "ca_rates", "us_rates", "credit", "africa", "fx", "commodities",
+    "equities", "volatility", "crypto",
 ]
 
 

@@ -46,6 +46,10 @@ def _snapshot() -> MarketSnapshot:
         # Index names carry digits the model will legitimately reuse.
         _point("spx", "S&P 500", "equities", 6702.11, "index",
                change_pct=-0.18, change_week_pct=0.62),
+        _point("usdngn", "USD/NGN", "africa", 1373.0, "rate",
+               change_pct=0.12, change_week_pct=0.84, week_value=1361.6),
+        _point("emb", "EM sovereign USD bonds (EMB)", "africa", 90.16, "USD",
+               change_pct=-0.11, change_week_pct=-0.42),
     ]
     auction = Auction(security_type="Bond", security_term="29-Year 11-Month",
                       cusip=None, auction_date="2026-10-20", offering_amount=22e9,

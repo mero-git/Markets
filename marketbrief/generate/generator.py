@@ -36,6 +36,7 @@ class BriefNarrative:
     three_points: list[str]
     canada_comment: str | None = None
     us_comment: str | None = None
+    africa_comment: str | None = None
     news_intro: str | None = None
     fx_commodities_comment: str | None = None
     equities_comment: str | None = None
@@ -51,6 +52,7 @@ class BriefNarrative:
             "three_points": " ".join(self.three_points),
             "canada_comment": self.canada_comment or "",
             "us_comment": self.us_comment or "",
+            "africa_comment": self.africa_comment or "",
             "news_intro": self.news_intro or "",
             "fx_commodities_comment": self.fx_commodities_comment or "",
             "equities_comment": self.equities_comment or "",
@@ -103,6 +105,16 @@ positioning, not by size of move.
 and CORRA or the BoC target if either moved.
 - us_comment: at most two sentences, strictly on what a CAD book needs from \
 the US leg. Cross-market spread, direction, and credit tone.
+- africa_comment: at most three sentences, Nigeria first. This section is \
+read to build understanding, so name the transmission channel rather than \
+just the move: oil into fiscal and external balances, then into the \
+currency, then into sovereign spread. Brent is the variable that matters \
+most to Nigeria, and it sits in the commodities payload, so you may use it \
+here. Treat EMB and EMHY as total-return prices that move with duration as \
+well as credit, never as spreads, and never describe either as a Nigerian \
+or African number: they are aggregate emerging-market funds. Where the \
+week's Africa news and the price action disagree, say so plainly. If there \
+is nothing beyond small currency drift, use null.
 - news_intro: one sentence framing the week's news, or null. If the news \
 list is empty and the feed was available, say the week was quiet in one \
 line rather than inventing content.
@@ -116,7 +128,7 @@ table alone.
 
 OUTPUT: a single JSON object, nothing else, exactly this shape:
 {"three_points": ["...", "...", "..."], "canada_comment": "..."|null, \
-"us_comment": "..."|null, "news_intro": "..."|null, \
+"us_comment": "..."|null, "africa_comment": "..."|null, "news_intro": "..."|null, \
 "fx_commodities_comment": "..."|null, "equities_comment": "..."|null, \
 "watch_comment": "..."|null}"""
 
@@ -207,6 +219,7 @@ def generate_narrative(cfg: Config, snapshot: MarketSnapshot,
                 three_points=[p for p in points if p][:3],
                 canada_comment=_clean(data.get("canada_comment")),
                 us_comment=_clean(data.get("us_comment")),
+                africa_comment=_clean(data.get("africa_comment")),
                 news_intro=_clean(data.get("news_intro")),
                 fx_commodities_comment=_clean(data.get("fx_commodities_comment")),
                 equities_comment=_clean(data.get("equities_comment")),

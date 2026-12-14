@@ -54,6 +54,7 @@ class CalendarItem:
 @dataclass(slots=True)
 class NewsBundle:
     items: list[NewsItem] = field(default_factory=list)
+    africa_items: list[NewsItem] = field(default_factory=list)
     calendar: list[CalendarItem] = field(default_factory=list)
     cb_speakers: list[CalendarItem] = field(default_factory=list)
     available: bool = True
@@ -62,6 +63,7 @@ class NewsBundle:
     def to_dict(self) -> dict[str, Any]:
         return {
             "items": [i.to_dict() for i in self.items],
+            "africa_items": [i.to_dict() for i in self.africa_items],
             "calendar": [c.to_dict() for c in self.calendar],
             "cb_speakers": [c.to_dict() for c in self.cb_speakers],
             "available": self.available,
@@ -82,12 +84,25 @@ Reserve decisions and commentary, Canadian issuers and credit events, \
 ratings actions, large M&A and the financing attached to it, and \
 geopolitics with a commodity or rates transmission channel into Canada.
 
+The note also carries a standing Africa brief, Nigeria first, so gather \
+those items separately in africa_items. The bar there is different: include \
+an item if it bears on African sovereign credit, oil, or macro policy, \
+whether or not a Canadian desk would trade it, because that section exists \
+to build understanding over time. Priority order: Central Bank of Nigeria \
+decisions and FX policy, Nigerian oil production, NNPC, and licensing or \
+exploration news, Nigerian federal budget and subsidy policy, African \
+sovereign Eurobond issuance and buybacks, ratings actions and outlook \
+changes on African sovereigns, IMF and World Bank programmes and reviews, \
+debt restructuring progress, and OPEC decisions that bind African quotas.
+
 A quiet week is a perfectly good answer. Return an empty list rather than \
 padding it with noise."""
 
 _SEARCH_PROMPT = """The week ends {trading_date} (America/New_York). Search for:
 1. The material market, credit, and macro news of this week, Canada first \
 (maximum {max_items} items).
+1b. Separately, the week's material Africa news, Nigeria first, bearing on \
+sovereign credit, oil, or macro policy (maximum {max_items} items).
 2. Canadian and US economic releases scheduled for NEXT week, with the date, \
 the scheduled time in ET, and surveyed consensus where a source states it.
 3. Bank of Canada and Federal Reserve speakers or decisions scheduled next \
@@ -96,6 +111,7 @@ week, with dates and times in ET.
 Then output ONLY a JSON object, no other text, in this exact shape:
 {{
   "items": [{{"headline": "...", "detail": "one or two sentences, numbers only if stated by the source", "source_name": "Reuters", "url": "https://..."}}],
+  "africa_items": [{{"headline": "...", "detail": "...", "source_name": "Reuters", "url": "https://..."}}],
   "calendar": [{{"time_et": "Tue 08:30", "item": "Canada CPI", "consensus": "0.3%"}}],
   "cb_speakers": [{{"time_et": "Wed 13:45", "item": "BoC rate decision"}}]
 }}
@@ -145,18 +161,23 @@ def gather_news(cfg: Config, snapshot: MarketSnapshot) -> NewsBundle:
         text = "".join(b.text for b in response.content if b.type == "text")
         data = _extract_json(text)
 
-        items: list[NewsItem] = []
-        for raw in (data.get("items") or [])[: cfg.news.max_items]:
-            url = (raw.get("url") or "").strip()
-            if not url.startswith("http"):
-                log.warning("news item dropped (no source url): %s", raw.get("headline"))
-                continue
-            items.append(NewsItem(
-                headline=str(raw.get("headline", "")).strip(),
-                detail=str(raw.get("detail", "")).strip(),
-                source_name=str(raw.get("source_name", "")).strip() or "source",
-                url=url,
-            ))
+        def _items(rows: Any) -> list[NewsItem]:
+            out: list[NewsItem] = []
+            for raw in (rows or [])[: cfg.news.max_items]:
+                url = (raw.get("url") or "").strip()
+                if not url.startswith("http"):
+                    log.warning("news item dropped (no source url): %s",
+                                raw.get("headline"))
+                    continue
+                out.append(NewsItem(
+                    headline=str(raw.get("headline", "")).strip(),
+                    detail=str(raw.get("detail", "")).strip(),
+                    source_name=str(raw.get("source_name", "")).strip() or "source",
+                    url=url,
+                ))
+            return out
+
+        items = _items(data.get("items"))
 
         def cal(rows: Any) -> list[CalendarItem]:
             out: list[CalendarItem] = []
@@ -171,7 +192,9 @@ def gather_news(cfg: Config, snapshot: MarketSnapshot) -> NewsBundle:
                 ))
             return out
 
-        return NewsBundle(items=items, calendar=cal(data.get("calendar")),
+        return NewsBundle(items=items,
+                          africa_items=_items(data.get("africa_items")),
+                          calendar=cal(data.get("calendar")),
                           cb_speakers=cal(data.get("cb_speakers")))
     except Exception as exc:  # noqa: BLE001 — news is best-effort, never fatal
         log.error("news gathering failed: %s", exc)

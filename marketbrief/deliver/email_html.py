@@ -51,6 +51,7 @@ _ORDER = {
     "us_rates": ["ust_2y", "ust_5y", "ust_10y", "ust_30y", "ust_2s10s",
                  "ust_5s30s", "breakeven_10y"],
     "credit": ["ig_oas", "hy_oas"],
+    "africa": ["usdngn", "usdzar", "usdegp", "usdghs", "usdkes", "emb", "emhy"],
     "fx": ["usdcad", "dxy", "eurusd", "usdjpy"],
     "commodities": ["wti", "brent", "natgas", "gold", "copper"],
     "equities": ["tsx", "spx", "nasdaq", "dow"],
@@ -177,6 +178,18 @@ def _official_close_through(snapshot: MarketSnapshot) -> str | None:
     return min(dates) if dates else None
 
 
+def _news_rows(items: list) -> str:
+    return "".join(
+        f'<tr><td style="{_PAD}padding-top:12px;">'
+        f'<div style="{SANS}font-size:13px;line-height:20px;color:{INK};'
+        f'font-weight:bold;">{html.escape(i.headline)}</div>'
+        f'<div style="{_BODY_TXT}padding-top:3px;">{html.escape(i.detail)} '
+        f'<a href="{html.escape(i.url)}" style="color:{ACCENT};'
+        f'text-decoration:none;font-size:11px;">'
+        f'{html.escape(i.source_name)}</a></div></td></tr>'
+        for i in items)
+
+
 def _ordered(snapshot: MarketSnapshot, section: str) -> list[DataPoint]:
     pts = [p for p in snapshot.points if p.section == section]
     order = _ORDER.get(section)
@@ -301,6 +314,25 @@ def render_email(cfg: Config, snapshot: MarketSnapshot, narrative: BriefNarrativ
                 + "; ".join(html.escape(x) for x in lines) + "</div></td></tr>")
             text += ["Supply this week: " + "; ".join(lines), ""]
 
+    # --- Africa ---
+    africa = _ordered(snapshot, "africa")
+    if africa or narrative.africa_comment or news.africa_items:
+        parts += [_section_head("Africa: macro, oil and sovereign credit"),
+                  _comment(narrative.africa_comment), _table(africa)]
+        plain_block("Africa: macro, oil and sovereign credit",
+                    narrative.africa_comment, africa)
+        if news.africa_items:
+            parts.append(_news_rows(news.africa_items))
+            text.extend(f"  - {i.headline}. {i.detail} [{i.source_name}] {i.url}"
+                        for i in news.africa_items)
+            text.append("")
+        if africa:
+            parts.append(_note_line(
+                "No free Nigerian Eurobond yield or option-adjusted spread series "
+                "exists, so the credit line above is an aggregate emerging-market "
+                "total-return proxy, not a Nigerian spread. Naira quotes are a "
+                "composite, not the CBN official window."))
+
     # --- News ---
     if news.items or not news.available or narrative.news_intro:
         parts.append(_section_head("News"))
@@ -311,17 +343,10 @@ def render_email(cfg: Config, snapshot: MarketSnapshot, narrative: BriefNarrativ
         if not news.available:
             parts.append(_comment("News feed unavailable this run."))
             text.append("News feed unavailable this run.")
-        for item in news.items:
-            parts.append(
-                f'<tr><td style="{_PAD}padding-top:12px;">'
-                f'<div style="{SANS}font-size:13px;line-height:20px;color:{INK};'
-                f'font-weight:bold;">{html.escape(item.headline)}</div>'
-                f'<div style="{_BODY_TXT}padding-top:3px;">{html.escape(item.detail)} '
-                f'<a href="{html.escape(item.url)}" style="color:{ACCENT};'
-                f'text-decoration:none;font-size:11px;">'
-                f'{html.escape(item.source_name)}</a></div></td></tr>')
-            text.append(f"  - {item.headline}. {item.detail} "
-                        f"[{item.source_name}] {item.url}")
+        if news.items:
+            parts.append(_news_rows(news.items))
+            text.extend(f"  - {i.headline}. {i.detail} [{i.source_name}] {i.url}"
+                        for i in news.items)
         text.append("")
 
     # --- FX and commodities ---

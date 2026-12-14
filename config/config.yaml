@@ -78,6 +78,19 @@ instruments:
   - {key: ig_oas, label: "US IG OAS", section: credit, source: fred, symbol: BAMLC0A0CM,   cls: spread_bp, freshness: daily, unit: bp, scale: 100, staleness_hours: 200, note: "ICE BofA index, publishes with a 1-2 day lag"}
   - {key: hy_oas, label: "US HY OAS", section: credit, source: fred, symbol: BAMLH0A0HYM2, cls: spread_bp, freshness: daily, unit: bp, scale: 100, staleness_hours: 200, note: "ICE BofA index, publishes with a 1-2 day lag"}
 
+  # --- Africa: Nigeria first. Macro, oil transmission, sovereign credit. -----
+  # Verified against the source's own instrument metadata before inclusion.
+  # There is no free Nigerian Eurobond yield or OAS series, so the credit leg
+  # here is an aggregate EM total-return proxy, labelled as such, never as a
+  # Nigerian spread. The news section carries the Nigeria-specific credit story.
+  - {key: usdngn, label: "USD/NGN", section: africa, source: yahoo, symbol: "NGN=X", cls: fx_frontier, freshness: live, unit: rate, note: "Naira. Yahoo composite quote, not the CBN official window"}
+  - {key: usdzar, label: "USD/ZAR", section: africa, source: yahoo, symbol: "ZAR=X", cls: fx_frontier, freshness: live, unit: rate, note: "The liquid African proxy and the region's risk barometer"}
+  - {key: usdegp, label: "USD/EGP", section: africa, source: yahoo, symbol: "EGP=X", cls: fx_frontier, freshness: live, unit: rate}
+  - {key: usdghs, label: "USD/GHS", section: africa, source: yahoo, symbol: "GHS=X", cls: fx_frontier, freshness: live, unit: rate, note: "Post-restructuring sovereign, a read on frontier credit repair"}
+  - {key: usdkes, label: "USD/KES", section: africa, source: yahoo, symbol: "KES=X", cls: fx_frontier, freshness: live, unit: rate}
+  - {key: emb,   label: "EM sovereign USD bonds (EMB)", section: africa, source: yahoo, symbol: "EMB",  cls: credit_etf, freshness: daily, unit: USD, note: "iShares JPM USD EM Bond ETF. Total-return price, not a spread: moves with duration as well as credit"}
+  - {key: emhy,  label: "EM high yield USD bonds (EMHY)", section: africa, source: yahoo, symbol: "EMHY", cls: credit_etf, freshness: daily, unit: USD, note: "iShares JPM EM High Yield Bond ETF. Total-return price, not a spread"}
+
   # --- FX. USD/CAD leads. ----------------------------------------------------
   - {key: usdcad, label: "USD/CAD", section: fx, source: yahoo, symbol: "CAD=X",    cls: fx,       freshness: live, unit: rate}
   - {key: dxy,    label: "DXY",     section: fx, source: yahoo, symbol: "DX-Y.NYB", cls: fx_index, freshness: live, unit: index}
@@ -134,6 +147,12 @@ sanity:
   policy_rate:     {min: -1,    max: 15,      max_change_bp: 100,  max_week_change_bp: 100}
   spread_bp:       {min: 20,    max: 3000,    max_change_bp: 150,  max_week_change_bp: 300, bp_per_unit: 1}
   crypto:          {min: 1,     max: 1000000, max_change_pct: 30,  max_week_change_pct: 50}
+  # Frontier FX bounds are deliberately wide. A managed currency can gap 20%
+  # in a session on a policy devaluation, and that print is the single most
+  # important thing in the section when it happens. Tight bounds would reject
+  # the real event; these still catch a garbage quote.
+  fx_frontier:     {min: 0.5,   max: 5000,    max_change_pct: 25,  max_week_change_pct: 40}
+  credit_etf:      {min: 5,     max: 500,     max_change_pct: 8,   max_week_change_pct: 15}
 
 # Correlated pairs. If two legs that normally move together diverge by more
 # than the tolerance, both are rejected as likely bad data (for example a
@@ -141,6 +160,7 @@ sanity:
 correlated_pairs:
   - {a: wti, b: brent, max_divergence_pct: 3.0, basis: week}
   - {a: spx, b: dow,   max_divergence_pct: 6.0, basis: week}
+  - {a: emb, b: emhy,  max_divergence_pct: 5.0, basis: week}
 
 # A point older than this is treated as failed, not passed through.
 staleness_hours:
