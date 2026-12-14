@@ -67,7 +67,9 @@ def _level(p: DataPoint) -> str:
     if p.unit == "bp":
         return f"{p.value:.0f} bp"
     if p.unit == "rate":
-        return f"{p.value:.4f}" if abs(p.value) < 20 else f"{p.value:.2f}"
+        # Four decimals earn their place on a sub-10 cross like USD/CAD and
+        # look like false precision on USD/ZAR.
+        return f"{p.value:.4f}" if abs(p.value) < 10 else f"{p.value:,.2f}"
     if abs(p.value) >= 1000:
         return f"{p.value:,.0f}"
     return f"{p.value:,.2f}"
