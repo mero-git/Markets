@@ -43,16 +43,11 @@ YAHOO_CANDIDATES = [
 ]
 
 def _get(url: str, **kw):
-    """One request on a fresh connection, patient, with a single retry.
-
-    FRED's series pages are heavy and a shared pool made every probe time
-    out on the first pass, which looked like ten missing series when none of
-    them had actually been tested.
-    """
+    """One request on a fresh connection, with a single retry."""
     for attempt in (1, 2):
         try:
             with requests.Session() as sess:
-                return sess.get(url, headers=UA, timeout=45, **kw)
+                return sess.get(url, headers=UA, timeout=20, **kw)
         except Exception:
             if attempt == 2:
                 raise
@@ -62,43 +57,38 @@ def _get(url: str, **kw):
 def probe_fred(series: str) -> None:
     """Report what FRED says the series IS, plus its latest observation.
 
-    The title comes from the metadata API when a key is available, because a
-    series that resolves while measuring something other than what you
-    assumed is the failure that matters.
+    Uses the plain-text data file rather than the series page or the
+    metadata API: it carries Title, Units and Frequency in a short header
+    and needs no key, where the HTML page is heavy enough to time out.
+    A series that resolves while measuring something other than what you
+    assumed is the failure that matters, so the title is never skipped.
     """
-    api_key = os.environ.get("FRED_API_KEY", "").strip()
-    title = "(no FRED_API_KEY, title unverified)"
-    if api_key:
-        try:
-            meta = _get("https://api.stlouisfed.org/fred/series",
-                        params={"series_id": series, "api_key": api_key,
-                                "file_type": "json"})
-            if meta.status_code == 400:
-                print(f"FRED {series:26} DOES NOT EXIST (api 400)")
-                return
-            meta.raise_for_status()
-            row = (meta.json().get("seriess") or [{}])[0]
-            title = (f"{row.get('title','?')} | units={row.get('units_short','?')} "
-                     f"| freq={row.get('frequency_short','?')}")
-        except Exception as exc:
-            title = f"(metadata failed: {type(exc).__name__})"
-
-    latest = "no data"
     try:
-        csv_resp = _get("https://fred.stlouisfed.org/graph/fredgraph.csv",
-                        params={"id": series, "cosd": "2026-11-01"})
-        csv_resp.raise_for_status()
-        rows = list(csv.reader(io.StringIO(csv_resp.text)))[1:]
-        obs = [(r[0], r[1]) for r in rows if len(r) > 1 and r[1] not in (".", "")]
-        if obs:
-            latest = f"latest {obs[-1][1]} on {obs[-1][0]} ({len(obs)} obs since Nov)"
-        elif rows:
-            latest = "series exists but no observations in window"
+        resp = _get(f"https://fred.stlouisfed.org/data/{series}.txt")
+        if resp.status_code == 404:
+            print(f"FRED {series:26} DOES NOT EXIST (404)")
+            return
+        resp.raise_for_status()
     except Exception as exc:
-        latest = f"(csv failed: {type(exc).__name__})"
+        print(f"FRED {series:26} UNREACHABLE ({type(exc).__name__})")
+        return
 
+    header: dict[str, str] = {}
+    observations: list[tuple[str, str]] = []
+    for line in resp.text.splitlines():
+        if ":" in line and not line[:4].isdigit():
+            key, _, val = line.partition(":")
+            header[key.strip().lower()] = val.strip()
+        parts = line.split()
+        if len(parts) == 2 and parts[0][:4].isdigit() and parts[1] != ".":
+            observations.append((parts[0], parts[1]))
+
+    latest = (f"latest {observations[-1][1]} on {observations[-1][0]} "
+              f"({len(observations)} obs)") if observations else "no observations"
     print(f"FRED {series:26} {latest}")
-    print(f"     {'':26} {title}")
+    print(f"     {'':26} TITLE: {header.get('title', '?')}")
+    print(f"     {'':26} units={header.get('units','?')} "
+          f"freq={header.get('frequency','?')}")
 
 
 def probe_yahoo(symbol: str) -> None:
