@@ -4,20 +4,17 @@
 # about 16:15, and BoC closing bond yields post about 16:30. Waiting until
 # 17:15 gives the same-day official closes time to publish.
 #
-# Scheduling design: GitHub Actions cron fires late under load and is UTC
-# only, so two crons fire an hour apart (20:30 and 21:30 UTC) and the runner
-# decides. The firing that lands 0 to 75 minutes before 17:15 ET proceeds and
-# sleeps to the exact send instant; the other exits immediately. That covers
-# EST and EDT with no hardcoded offset, absorbs typical Actions delay, and the
-# runner refuses to send more than an hour late. Idempotency: the runner
-# checks for an earlier successful scheduled run today (plus a Resend
-# Idempotency-Key), and this concurrency group serializes overlapping runs.
+# THE CLOCK IS EXTERNAL. Actions cron is not used to time this note. Over six
+# consecutive Fridays its schedule fired between two and fourteen hours late,
+# and every run skipped because the window had closed, so nothing was ever
+# sent. A scheduled Claude routine now calls workflow_dispatch instead, which
+# starts within seconds. The dispatch fires at 20:25 UTC: that is 50 minutes
+# before the target under EDT and 110 minutes under EST, and the runner sleeps
+# the difference, so one UTC firing serves both regimes with no hardcoded
+# offset. A run more than an hour late skips and raises an issue.
 name: Friday Markets Note
 
 on:
-  schedule:
-    - cron: "30 20 * * 5"    # 16:30 ET during EDT, 45min before the 17:15 send
-    - cron: "30 21 * * 5"    # 16:30 ET during EST; doubles as the EDT retry
   workflow_dispatch:
     inputs:
       mode:
@@ -38,7 +35,7 @@ concurrency:
 jobs:
   brief:
     runs-on: ubuntu-latest
-    timeout-minutes: 110   # window sleep (≤75min) + fetch/generate/send
+    timeout-minutes: 150   # window sleep (up to 110min) + fetch, generate, send
     steps:
       - uses: actions/checkout@v4
 
@@ -79,6 +76,53 @@ jobs:
             out/run-summary.json
           if-no-files-found: ignore
           retention-days: 30
+
+      # A scheduled send that skipped used to exit zero and say nothing, so
+      # six weeks of total scheduler failure passed unnoticed. Any send run
+      # that did not actually send now raises an issue, which needs no
+      # external secrets and so works before email is configured.
+      - name: Alert if a send did not send (GitHub issue)
+        if: always() && (inputs.mode == 'send' || inputs.mode == '')
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            let summary = null;
+            try {
+              summary = JSON.parse(fs.readFileSync("out/run-summary.json", "utf8"));
+            } catch (err) {
+              core.info("no run-summary.json; the failure step covers this case");
+              return;
+            }
+            if (summary.outcome === "sent") {
+              core.info("note sent; nothing to alert");
+              return;
+            }
+            const today = new Date().toISOString().slice(0, 10);
+            const title = `Friday note did not send (${summary.outcome}) - ${today}`;
+            const body = [
+              `**Outcome:** \`${summary.outcome}\``,
+              `**Detail:** ${summary.detail || "(none)"}`,
+              `**Tier:** ${summary.tier || "(none)"}`,
+              "",
+              `Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              "",
+              "Nothing was sent to the list. A skip is the fail-closed path",
+              "working, but it still means no note went out this week.",
+            ].join("\n");
+            const open = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", labels: "brief-failure", per_page: 20,
+            });
+            const existing = open.data.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: existing.number, body,
+              });
+            } else {
+              await github.rest.issues.create({
+                ...context.repo, title, body, labels: ["brief-failure"],
+              });
+            }
 
       - name: Alert on failure (GitHub issue)
         if: failure()

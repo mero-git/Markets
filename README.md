@@ -177,16 +177,20 @@ Every run uploads `email.html`, `email.txt`, `snapshot.json`,
 `verification-table.txt`, and `run-summary.json`, retained 30 days. That is
 your audit trail when someone questions a number weeks later.
 
-**Scheduling.** Two crons fire at 20:30 and 21:30 UTC on Fridays. Whichever
-lands within 75 minutes before 17:15 ET proceeds and sleeps to the exact send
-instant; the other exits immediately. That covers EST and EDT with no
-hardcoded offset and absorbs the usual Actions cron delay. A run more than an
-hour late skips and alerts instead of sending.
+**Scheduling: the clock is external, and this matters.** Actions `schedule`
+is NOT used to time the note. Over six consecutive Fridays it fired between
+two and fourteen hours late, every run skipped because the window had closed,
+and nothing was ever sent. A scheduled Claude routine now calls
+`workflow_dispatch` instead, which starts within seconds.
 
-**Scheduled workflows only run on the repository's default branch.** This repo
-currently defaults to `claude/market-brief-agent-1xcj0h`, so the cron works as
-is. If you later make another branch the default, merge this code into it or
-the schedule stops firing.
+The dispatch fires at 20:25 UTC on Fridays. That is 50 minutes before the
+target under EDT and 110 minutes under EST, and the runner sleeps the
+difference, so one UTC firing serves both regimes with no hardcoded offset.
+A run more than an hour late skips and raises an issue rather than sending.
+
+If the routine is ever removed, nothing sends. There is no cron fallback by
+design, because a fallback that skips every week only produces noise. To
+check the routine still exists, look at Routines in claude.ai.
 
 **Idempotency.** The runner checks for an earlier successful scheduled run
 today through the Actions API, writes a dated marker, sends with a Resend
@@ -212,6 +216,7 @@ To pull back, change the variable to `self`. No commit, effective next run.
 | Condition | Behaviour |
 |---|---|
 | A critical field is missing (GoC 2Y or 10Y, UST 2Y or 10Y, IG or HY OAS, USD/CAD) or more than 25% of fetches fail | Run marked DEGRADED. Tier forced to `self`, you get a `[DEGRADED]`-flagged copy, alert raised. |
+| A scheduled send ran but did not send, for any reason | A GitHub issue labeled `brief-failure` is opened or updated. Needs no secrets, so it works before email is configured. |
 | A generated numeral does not trace to the payload | Run aborts. Nothing sent. Alert. |
 | Generation errors or the model refuses | Run aborts. Nothing sent. Alert. |
 | Recipient config invalid: bad address, empty list, shared sending domain | Run aborts before sending. Alert. |
@@ -234,6 +239,15 @@ Read this before you trust a section.
   Timestamped honestly, with a wider staleness window.
 - **Rates are official closes, not intraday.** GoC comes from Bank of Canada
   benchmarks and UST from H.15. Both are once-a-day prints.
+- **No Nigerian sovereign spread.** No free Nigerian Eurobond yield or
+  option-adjusted spread series exists, so the Africa section's credit leg is
+  `EMB` and `EMHY`, aggregate emerging-market USD bond funds. Those are
+  total-return prices, so they move with duration as well as credit, and
+  Nigeria is a small weight in both. The note states this under the table.
+  A real Nigerian spread needs a paid feed.
+- **No Nigerian equity index.** The NGX All-Share is not available from any
+  free source, so it is absent rather than approximated.
+- **Naira quotes are a composite**, not the CBN official window.
 - **No free source exists** for: Canadian or US new-issue calendars and
   pricing, auction tails (which need when-issued quotes), Canadian auction
   results in structured form, TSX futures, or VIX futures. These are omitted

@@ -70,20 +70,22 @@ def seconds_until_delivery(cfg: Config, now_utc: datetime) -> float:
     return (target - now_utc).total_seconds()
 
 
-def should_run(cfg: Config, now_utc: datetime, *, max_early_minutes: float = 75.0,
+def should_run(cfg: Config, now_utc: datetime, *,
+               max_early_minutes: float | None = None,
                max_late_minutes: float | None = None) -> tuple[bool, str]:
     """Decide whether this invocation should proceed toward a send.
 
-    Designed for two GitHub Actions crons an hour apart, so exactly one of
-    them lands inside the window under both EST and EDT. The invocation
-    inside [send - max_early_minutes, send + max_late_minutes] proceeds,
-    sleeping until the send time; anything outside exits cleanly. The
-    75-minute early bound is what makes only one cron qualify per season,
-    and the late bound stops a badly delayed runner from sending a weekly
-    recap late in the evening.
+    The note is dispatched by an external clock rather than by Actions cron,
+    which fired hours late in practice. One UTC dispatch has to serve both
+    DST regimes, so the early window is wide enough to admit the earlier of
+    the two offsets and the runner sleeps the difference. The late bound
+    still stops a badly delayed runner from sending a weekly recap late in
+    the evening.
     """
     if max_late_minutes is None:
         max_late_minutes = cfg.delivery.max_late_minutes
+    if max_early_minutes is None:
+        max_early_minutes = cfg.delivery.max_early_minutes
     d = local_trading_date(cfg, now_utc)
     if not is_send_day(cfg, d):
         return False, f"{d} is not a trading day"

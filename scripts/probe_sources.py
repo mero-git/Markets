@@ -20,7 +20,12 @@ import requests
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) marketbrief-probe/1.0"}
 
 FRED_CANDIDATES = [
-    # ICE BofA emerging-market index OAS, candidate IDs to verify
+    # UNVERIFIED. These were candidate IDs for an emerging-market sovereign
+    # option-adjusted spread, which would have given the Africa section a real
+    # spread in basis points rather than a total-return proxy. None was ever
+    # confirmed: FRED's series pages, metadata API and plain-text files all
+    # hung from CI across three attempts. They are kept here as a record of
+    # what to retry, NOT as vetted series. Nothing here is in config.
     "BAMLEMPUPUBSLCRPIUSOAS",
     "BAMLEMRECRPIEMEAUSOAS",
     "BAMLEMHBHYCRPIOAS",

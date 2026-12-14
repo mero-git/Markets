@@ -19,6 +19,11 @@ delivery:
   # How far past the target a delayed runner may still send. An after-close
   # weekly recap tolerates more slippage than a pre-open note would.
   max_late_minutes: 60
+  # How far ahead of the target an invocation may start and sleep to it. One
+  # UTC firing has to cover both DST regimes: a dispatch at 20:25 UTC lands
+  # 50 minutes early under EDT and 110 minutes early under EST, so the window
+  # has to admit both and let the runner sleep the difference.
+  max_early_minutes: 120
   holiday_calendar: NYSE
   bond_calendar: SIFMAUS
 

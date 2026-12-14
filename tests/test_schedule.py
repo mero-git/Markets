@@ -75,7 +75,7 @@ class TestRunWindow:
         assert ok, why
 
     def test_too_early_exits(self, cfg):
-        ok, why = should_run(cfg, datetime(2026, 10, 23, 19, 30, tzinfo=timezone.utc))
+        ok, why = should_run(cfg, datetime(2026, 10, 23, 18, 0, tzinfo=timezone.utc))
         assert not ok and "too early" in why
 
     def test_too_late_skips_rather_than_sending(self, cfg):
@@ -96,11 +96,23 @@ class TestRunWindow:
         ok, why = should_run(cfg, datetime(2026, 4, 3, 20, 30, tzinfo=timezone.utc))
         assert not ok and "not a trading day" in why
 
-    def test_exactly_one_cron_qualifies_each_season(self, cfg):
-        # Crons fire 20:30 and 21:30 UTC. Summer (EDT, send 21:15 UTC): 20:30
-        # is 45min early and runs. Winter (EST, send 22:15 UTC): 20:30 is
-        # 105min early and exits, 21:30 is 45min early and runs.
-        assert should_run(cfg, datetime(2026, 7, 24, 20, 30, tzinfo=timezone.utc))[0]
-        assert not should_run(cfg, datetime(2026, 1, 23, 20, 30, tzinfo=timezone.utc))[0]
-        assert should_run(cfg, datetime(2026, 1, 23, 21, 30, tzinfo=timezone.utc))[0]
-        assert not should_run(cfg, datetime(2026, 1, 23, 23, 45, tzinfo=timezone.utc))[0]
+    def test_one_dispatch_serves_both_dst_regimes(self, cfg):
+        # The external clock fires once, at 20:25 UTC. Under EDT the target is
+        # 21:15 UTC (50min out) and under EST it is 22:15 UTC (110min out).
+        # Both must qualify, because a single UTC firing cannot track DST and
+        # the runner sleeps the difference instead.
+        summer = should_run(cfg, datetime(2026, 7, 24, 20, 25, tzinfo=timezone.utc))
+        winter = should_run(cfg, datetime(2026, 1, 23, 20, 25, tzinfo=timezone.utc))
+        assert summer[0], summer[1]
+        assert winter[0], winter[1]
+
+    def test_a_dispatch_hours_early_still_exits(self, cfg):
+        # The window is wide, not unbounded.
+        ok, why = should_run(cfg, datetime(2026, 1, 23, 17, 0, tzinfo=timezone.utc))
+        assert not ok and "too early" in why
+
+    def test_the_failure_that_went_unnoticed_for_six_weeks(self, cfg):
+        # Actions cron fired Saturday morning UTC, by which point the ET date
+        # had rolled over and every run skipped as a non-trading day.
+        ok, why = should_run(cfg, datetime(2026, 12, 12, 11, 19, tzinfo=timezone.utc))
+        assert not ok and "not a trading day" in why
