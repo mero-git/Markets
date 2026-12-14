@@ -16,9 +16,13 @@ delivery:
   send_time_local: "17:15"
   # Weekly note: Fridays only. 0=Mon .. 4=Fri.
   send_weekdays: [4]
-  # How far past the target a delayed runner may still send. An after-close
-  # weekly recap tolerates more slippage than a pre-open note would.
-  max_late_minutes: 60
+  # How far past the target a delayed runner may still send. Five hours looks
+  # generous, and is deliberate: the backstop cron fires hours late, and a
+  # recap landing Friday evening is worth far more than no recap at all. The
+  # real guard against a wrong-day send is the trading-day check, which refuses
+  # once the ET date has rolled over, so this only bounds lateness within the
+  # correct Friday.
+  max_late_minutes: 300
   # How far ahead of the target an invocation may start and sleep to it. One
   # UTC firing has to cover both DST regimes: a dispatch at 20:25 UTC lands
   # 50 minutes early under EDT and 110 minutes early under EST, so the window

@@ -78,11 +78,24 @@ class TestRunWindow:
         ok, why = should_run(cfg, datetime(2026, 10, 23, 18, 0, tzinfo=timezone.utc))
         assert not ok and "too early" in why
 
+    def test_a_few_hours_late_still_sends_on_the_right_friday(self, cfg):
+        # The backstop cron fires hours late. 21:15 UTC is the EDT target, so
+        # 23:30 UTC is 135 minutes past and still Friday evening in ET. A late
+        # recap beats no recap, which is what six silent weeks cost.
+        ok, why = should_run(cfg, datetime(2026, 10, 23, 23, 30, tzinfo=timezone.utc))
+        assert ok, why
+
     def test_too_late_skips_rather_than_sending(self, cfg):
-        # 75 minutes past the target. A recap that lands in the evening is
-        # worse than one that does not land at all.
-        ok, why = should_run(cfg, datetime(2026, 10, 23, 22, 30, tzinfo=timezone.utc))
+        # Past five hours it is no longer a Friday-evening note.
+        ok, why = should_run(cfg, datetime(2026, 10, 24, 2, 45, tzinfo=timezone.utc))
         assert not ok and "too late" in why
+
+    def test_the_trading_day_check_is_the_real_wrong_day_guard(self, cfg):
+        # Whatever the late tolerance, once the ET date rolls over the run is
+        # refused: a Saturday send is never acceptable.
+        ok, why = should_run(cfg, datetime(2026, 12, 12, 11, 19, tzinfo=timezone.utc),
+                             max_late_minutes=100000)
+        assert not ok and "not a trading day" in why
 
     def test_modest_delay_still_sends(self, cfg):
         # Actions cron routinely fires late. 15 minutes past is still fine.

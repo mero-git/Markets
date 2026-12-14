@@ -177,20 +177,29 @@ Every run uploads `email.html`, `email.txt`, `snapshot.json`,
 `verification-table.txt`, and `run-summary.json`, retained 30 days. That is
 your audit trail when someone questions a number weeks later.
 
-**Scheduling: the clock is external, and this matters.** Actions `schedule`
-is NOT used to time the note. Over six consecutive Fridays it fired between
-two and fourteen hours late, every run skipped because the window had closed,
-and nothing was ever sent. A scheduled Claude routine now calls
-`workflow_dispatch` instead, which starts within seconds.
+**Scheduling: two independent clocks.** Over six consecutive Fridays, Actions
+`schedule` fired between two and fourteen hours late, every run skipped
+because the window had closed, and nothing was ever sent. The fix is
+redundancy, not a single better clock.
 
-The dispatch fires at 20:25 UTC on Fridays. That is 50 minutes before the
-target under EDT and 110 minutes under EST, and the runner sleeps the
-difference, so one UTC firing serves both regimes with no hardcoded offset.
-A run more than an hour late skips and raises an issue rather than sending.
+- **Primary:** a scheduled Claude routine calls `workflow_dispatch` at 20:25
+  UTC on Fridays, which starts within seconds. That is 50 minutes before the
+  target under EDT and 110 under EST; the runner sleeps the difference, so
+  one UTC firing serves both regimes with no hardcoded offset. Find it under
+  Routines in claude.ai.
+- **Backstop:** the Actions crons at 20:30 and 21:30 UTC. These are the ones
+  that fired hours late. They are useful now only because the late tolerance
+  is five hours, so a few hours of slippage still sends on the correct Friday
+  evening instead of skipping. Four of the six silent weeks would have gone
+  out under this setting.
 
-If the routine is ever removed, nothing sends. There is no cron fallback by
-design, because a fallback that skips every week only produces noise. To
-check the routine still exists, look at Routines in claude.ai.
+**Double sending cannot happen.** The Resend idempotency key is keyed on the
+date and mode, so even two runs reaching the send step deliver once. Whichever
+clock gets there first wins and the other skips.
+
+**The wrong-day guard is separate from the late tolerance.** Once the ET date
+has rolled over to Saturday the run is refused outright, however generous the
+late window is. That is what stops a Saturday send.
 
 **Idempotency.** The runner checks for an earlier successful scheduled run
 today through the Actions API, writes a dated marker, sends with a Resend

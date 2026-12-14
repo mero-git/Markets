@@ -69,10 +69,15 @@ class RunResult:
 
 
 def _already_sent_today(today: date) -> bool:
-    """Idempotency guard: has a scheduled run of this workflow already
-    succeeded today? Uses the GitHub API when running inside Actions; falls
-    back to a local marker file elsewhere. Fails open to the local marker
-    (the concurrency group in the workflow prevents parallel racing)."""
+    """Idempotency guard: has a run of this workflow already succeeded today?
+
+    Checks every event type, not just `schedule`: the note is now started by
+    a workflow_dispatch from an external clock, with cron only as a backstop,
+    so filtering on one event would have missed the other and allowed a
+    second send. This is a secondary guard. The guarantee is the Resend
+    idempotency key, which is keyed on the date and mode, so two runs both
+    reaching the send step still deliver once.
+    """
     marker = OUT_DIR / f"sent-{today.isoformat()}.marker"
     if marker.exists():
         return True
@@ -84,8 +89,8 @@ def _already_sent_today(today: date) -> bool:
     try:
         resp = requests.get(
             f"https://api.github.com/repos/{repo}/actions/workflows/friday-note.yml/runs",
-            params={"event": "schedule", "status": "success",
-                    "created": f">={today.isoformat()}T00:00:00Z", "per_page": 10},
+            params={"status": "success",
+                    "created": f">={today.isoformat()}T00:00:00Z", "per_page": 20},
             headers={"Authorization": f"Bearer {token}",
                      "Accept": "application/vnd.github+json"},
             timeout=20,

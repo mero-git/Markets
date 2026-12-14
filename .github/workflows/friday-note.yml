@@ -4,17 +4,29 @@
 # about 16:15, and BoC closing bond yields post about 16:30. Waiting until
 # 17:15 gives the same-day official closes time to publish.
 #
-# THE CLOCK IS EXTERNAL. Actions cron is not used to time this note. Over six
-# consecutive Fridays its schedule fired between two and fourteen hours late,
-# and every run skipped because the window had closed, so nothing was ever
-# sent. A scheduled Claude routine now calls workflow_dispatch instead, which
-# starts within seconds. The dispatch fires at 20:25 UTC: that is 50 minutes
-# before the target under EDT and 110 minutes under EST, and the runner sleeps
-# the difference, so one UTC firing serves both regimes with no hardcoded
-# offset. A run more than an hour late skips and raises an issue.
+# TWO INDEPENDENT CLOCKS, because one was not enough.
+#
+# Primary: a scheduled Claude routine calls workflow_dispatch at 20:25 UTC,
+# which starts within seconds. That is 50 minutes before the target under EDT
+# and 110 under EST, and the runner sleeps the difference, so one UTC firing
+# serves both regimes with no hardcoded offset.
+#
+# Backstop: the Actions crons below. Over six consecutive Fridays these fired
+# between two and fourteen hours late and every run skipped, so nothing was
+# ever sent. They are kept now only because the late tolerance is wide enough
+# that a few hours of slippage still sends, on the correct Friday evening,
+# rather than skipping. Four of those six weeks landed while it was still
+# Friday in ET and would now have gone out.
+#
+# Double sending is prevented by the Resend idempotency key, which is keyed on
+# the date and mode, so even two runs reaching the send step deliver once.
+# Whichever clock gets there first wins; the other skips.
 name: Friday Markets Note
 
 on:
+  schedule:
+    - cron: "30 20 * * 5"    # backstop: 16:30 ET under EDT
+    - cron: "30 21 * * 5"    # backstop: 16:30 ET under EST
   workflow_dispatch:
     inputs:
       mode:
