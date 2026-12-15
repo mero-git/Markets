@@ -96,6 +96,8 @@ class GenerationConfig:
 class NewsConfig:
     max_items: int
     max_searches: int
+    max_tokens: int = 16000
+    effort: str = "medium"
 
 
 @dataclass(frozen=True, slots=True)

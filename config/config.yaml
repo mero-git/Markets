@@ -46,6 +46,13 @@ news:
   # Hard cap. Brevity is credibility.
   max_items: 4
   max_searches: 8
+  # Thinking tokens count against max_tokens, so a budget sized for the JSON
+  # alone gets consumed by reasoning and the output truncates mid-object,
+  # which is exactly how the first live run failed. This is deliberately
+  # generous. Effort stays at medium: the search itself is mechanical, but
+  # the materiality filter is a judgement call worth paying for.
+  max_tokens: 16000
+  effort: medium
 
 email:
   title: "Friday Markets Note"

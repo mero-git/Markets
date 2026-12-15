@@ -122,3 +122,30 @@ class TestViolations:
             _snapshot(), NEWS)
         assert list(failures) == ["us_comment"]
         assert failures["us_comment"] == ["999"]
+
+
+class TestNewsJsonRecovery:
+    """The first live run lost its whole news pass to one truncated object."""
+
+    def test_salvages_complete_items_from_a_truncated_payload(self):
+        from marketbrief.news.search import _extract_json
+        truncated = ('{"items": [{"headline": "A", "detail": "d", '
+                     '"source_name": "Reuters", "url": "https://r.com/1"}, '
+                     '{"headline": "B", "detail": "cut off here')
+        data = _extract_json(truncated)
+        assert [i["headline"] for i in data["items"]] == ["A"]
+
+    def test_clean_json_is_untouched(self):
+        from marketbrief.news.search import _extract_json
+        assert _extract_json('{"items": [], "calendar": []}') == {
+            "items": [], "calendar": []}
+
+    def test_code_fenced_json_still_parses(self):
+        from marketbrief.news.search import _extract_json
+        assert _extract_json('```json\n{"items": []}\n```') == {"items": []}
+
+    def test_output_with_no_object_raises(self):
+        from marketbrief.news.search import _extract_json
+        import pytest
+        with pytest.raises(ValueError):
+            _extract_json("I could not find anything material this week.")

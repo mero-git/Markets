@@ -130,7 +130,36 @@ def _extract_json(text: str) -> dict[str, Any]:
     end = text.rfind("}")
     if start == -1 or end == -1:
         raise ValueError("no JSON object in model output")
-    return json.loads(text[start:end + 1])
+    body = text[start:end + 1]
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError:
+        # Output cut off mid-object. Salvage the items that did complete
+        # rather than losing the whole pass: close any open string, drop the
+        # trailing partial element, and shut the open brackets.
+        repaired = body
+        if repaired.count('"') % 2:
+            repaired += '"'
+        repaired = repaired[: max(repaired.rfind("}"), repaired.rfind("]")) + 1]
+        repaired = repaired.rstrip().rstrip(",")
+        closers = []
+        depth = {"{": 0, "[": 0}
+        in_string = False
+        escape = False
+        for ch in repaired:
+            if escape:
+                escape = False
+                continue
+            if ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = not in_string
+            elif not in_string and ch in "{[":
+                closers.append("}" if ch == "{" else "]")
+            elif not in_string and ch in "}]" and closers:
+                closers.pop()
+        repaired += "".join(reversed(closers))
+        return json.loads(repaired)
 
 
 def gather_news(cfg: Config, snapshot: MarketSnapshot) -> NewsBundle:
@@ -143,7 +172,8 @@ def gather_news(cfg: Config, snapshot: MarketSnapshot) -> NewsBundle:
         model = env_override("MODEL", cfg.run.model)
         response = client.messages.create(
             model=model,
-            max_tokens=6000,
+            max_tokens=cfg.news.max_tokens,
+            output_config={"effort": cfg.news.effort},
             system=_SEARCH_SYSTEM,
             tools=[{
                 "type": "web_search_20260209",
@@ -159,7 +189,18 @@ def gather_news(cfg: Config, snapshot: MarketSnapshot) -> NewsBundle:
             }],
         )
         text = "".join(b.text for b in response.content if b.type == "text")
-        data = _extract_json(text)
+        if response.stop_reason == "max_tokens":
+            log.error("news output hit max_tokens (%d); JSON will be truncated",
+                      cfg.news.max_tokens)
+        try:
+            data = _extract_json(text)
+        except (ValueError, json.JSONDecodeError) as exc:
+            # Log enough to diagnose without dumping the whole payload: the
+            # stop reason distinguishes truncation from malformed output.
+            log.error("news JSON parse failed (stop_reason=%s, %d chars): %s",
+                      response.stop_reason, len(text), exc)
+            log.error("news output tail: %s", text[-220:].replace("\n", " "))
+            raise
 
         def _items(rows: Any) -> list[NewsItem]:
             out: list[NewsItem] = []
