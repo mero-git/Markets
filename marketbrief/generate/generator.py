@@ -15,7 +15,7 @@ import os
 from dataclasses import dataclass, asdict
 from typing import Any
 
-from ..config import Config
+from ..config import Config, env_override
 from ..models import MarketSnapshot
 from ..news.search import NewsBundle
 from .verify import verify_narrative
@@ -194,7 +194,7 @@ def generate_narrative(cfg: Config, snapshot: MarketSnapshot,
     import anthropic
 
     client = anthropic.Anthropic()
-    model = os.environ.get("MODEL", cfg.run.model)
+    model = env_override("MODEL", cfg.run.model)
     payload = build_payload(snapshot, news)
     user_msg = ("Write this week's note from this payload only:\n\n"
                 + json.dumps(payload, indent=1, default=str))

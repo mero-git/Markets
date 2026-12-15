@@ -180,3 +180,32 @@ class TestRender:
         _, html, text = render_email(cfg, _snapshot(), _narrative(), news, tier="self")
         assert "What to watch" in html
         assert "08:30 ET, Canada GDP" in text and "consensus 0.2%" in text
+
+
+class TestEnvOverride:
+    """An unset Actions variable arrives as "", which broke a live run."""
+
+    def test_blank_falls_back_to_config(self, monkeypatch):
+        from marketbrief.config import env_override
+        monkeypatch.setenv("MODEL", "")
+        assert env_override("MODEL", "claude-opus-5") == "claude-opus-5"
+
+    def test_whitespace_falls_back_to_config(self, monkeypatch):
+        from marketbrief.config import env_override
+        monkeypatch.setenv("MODEL", "   ")
+        assert env_override("MODEL", "claude-opus-5") == "claude-opus-5"
+
+    def test_absent_falls_back_to_config(self, monkeypatch):
+        from marketbrief.config import env_override
+        monkeypatch.delenv("MODEL", raising=False)
+        assert env_override("MODEL", "claude-opus-5") == "claude-opus-5"
+
+    def test_a_real_value_wins_and_is_stripped(self, monkeypatch):
+        from marketbrief.config import env_override
+        monkeypatch.setenv("MODEL", "  claude-sonnet-5 ")
+        assert env_override("MODEL", "claude-opus-5") == "claude-sonnet-5"
+
+    def test_recipient_tier_blank_does_not_become_an_invalid_tier(self, monkeypatch):
+        from marketbrief.config import env_override, load_config
+        monkeypatch.setenv("RECIPIENT_TIER", "")
+        assert env_override("RECIPIENT_TIER", load_config().run.recipient_tier) == "self"

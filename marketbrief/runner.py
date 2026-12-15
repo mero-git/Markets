@@ -31,7 +31,7 @@ from typing import Any
 import requests
 
 from .alert import send_alert
-from .config import Config
+from .config import Config, env_override
 from .data.snapshot import build_snapshot
 from .deliver.email_html import render_email
 from .deliver.recipients import RecipientError, resolve_recipients
@@ -152,7 +152,7 @@ def run(cfg: Config, mode: str) -> RunResult:
 
 def _run_inner(cfg: Config, mode: str, result: RunResult) -> RunResult:
     now = datetime.now(timezone.utc)
-    tier = os.environ.get("RECIPIENT_TIER", cfg.run.recipient_tier).strip() or "self"
+    tier = env_override("RECIPIENT_TIER", cfg.run.recipient_tier)
     result.tier = tier
     today = now.astimezone().date()
 

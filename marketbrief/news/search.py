@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass, field, asdict
 from typing import Any
 
-from ..config import Config
+from ..config import Config, env_override
 from ..models import MarketSnapshot
 
 log = logging.getLogger(__name__)
@@ -140,7 +140,7 @@ def gather_news(cfg: Config, snapshot: MarketSnapshot) -> NewsBundle:
         import anthropic
 
         client = anthropic.Anthropic()
-        model = os.environ.get("MODEL", cfg.run.model)
+        model = env_override("MODEL", cfg.run.model)
         response = client.messages.create(
             model=model,
             max_tokens=6000,

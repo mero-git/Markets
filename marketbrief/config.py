@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,19 @@ from typing import Any
 import yaml
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "config.yaml"
+
+
+def env_override(name: str, default: str) -> str:
+    """Environment override for a config value, treating blank as unset.
+
+    GitHub Actions substitutes an unset repository variable as an empty
+    string rather than omitting it, so `${{ vars.MODEL }}` with no variable
+    defined puts MODEL="" in the environment. os.environ.get(name, default)
+    then returns "" and not the default, which sent an empty model to the
+    API and failed the whole run. Anything blank falls back to the default.
+    """
+    value = os.environ.get(name)
+    return value.strip() if value and value.strip() else default
 
 
 @dataclass(frozen=True, slots=True)
