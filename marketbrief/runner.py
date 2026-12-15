@@ -203,6 +203,12 @@ def _run_inner(cfg: Config, mode: str, result: RunResult) -> RunResult:
 
     # ---- News (best-effort) ----
     news: NewsBundle = gather_news(cfg, snapshot)
+    # Logged because the sent note is the only other place these counts show,
+    # and its artifact is not always reachable from where runs are reviewed.
+    log.info("news: available=%s items=%d africa_items=%d calendar=%d speakers=%d%s",
+             news.available, len(news.items), len(news.africa_items),
+             len(news.calendar), len(news.cb_speakers),
+             f" note={news.note}" if news.note else "")
 
     # ---- Narrative (fail-closed except in dry-run without a key) ----
     narrative: BriefNarrative
