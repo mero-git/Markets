@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import requests
 
@@ -101,6 +102,25 @@ def _already_sent_today(today: date) -> bool:
     except Exception as exc:  # noqa: BLE001
         log.warning("idempotency API check failed (%s); relying on marker/concurrency", exc)
         return False
+
+
+def _idempotency_key(mode: str, today: date) -> str:
+    """Resend idempotency key, stable only where stability is wanted.
+
+    A scheduled send must dedupe across both clocks, so its key is the date
+    alone: whichever clock arrives first delivers, and the other is refused.
+    Prices move between runs, so the two bodies differ, and Resend rejects a
+    reused key with a changed body. That rejection IS the guard working.
+
+    Previews are meant to be repeatable on demand, so they carry a unique
+    suffix. Without it a second preview on the same day is refused for the
+    very reason it was run: the content changed.
+    """
+    if mode == "send":
+        return f"brief-{today.isoformat()}-send"
+    run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
+    suffix = run_id or uuid4().hex[:12]
+    return f"brief-{today.isoformat()}-{mode}-{suffix}"
 
 
 def _mark_sent(today: date) -> None:
@@ -231,7 +251,7 @@ def _run_inner(cfg: Config, mode: str, result: RunResult) -> RunResult:
         subject=subject, html=html, text=text,
         to=recipients.to, bcc=recipients.bcc, from_addr=recipients.from_addr,
         reply_to=os.environ.get("EMAIL_REPLY_TO") or None,
-        idempotency_key=f"brief-{today.isoformat()}-{mode}",
+        idempotency_key=_idempotency_key(mode, today),
     )
     result.email_id = email_id
     result.recipients_bcc = len(recipients.bcc)

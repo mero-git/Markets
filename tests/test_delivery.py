@@ -209,3 +209,36 @@ class TestEnvOverride:
         from marketbrief.config import env_override, load_config
         monkeypatch.setenv("RECIPIENT_TIER", "")
         assert env_override("RECIPIENT_TIER", load_config().run.recipient_tier) == "self"
+
+
+class TestIdempotencyKey:
+    """A send must dedupe across both clocks; a preview must be repeatable."""
+
+    def test_send_key_is_stable_across_runs(self, monkeypatch):
+        from datetime import date
+        from marketbrief.runner import _idempotency_key
+        monkeypatch.setenv("GITHUB_RUN_ID", "111")
+        first = _idempotency_key("send", date(2026, 12, 18))
+        monkeypatch.setenv("GITHUB_RUN_ID", "222")
+        assert _idempotency_key("send", date(2026, 12, 18)) == first
+
+    def test_preview_key_differs_per_run(self, monkeypatch):
+        from datetime import date
+        from marketbrief.runner import _idempotency_key
+        monkeypatch.setenv("GITHUB_RUN_ID", "111")
+        first = _idempotency_key("preview", date(2026, 12, 18))
+        monkeypatch.setenv("GITHUB_RUN_ID", "222")
+        assert _idempotency_key("preview", date(2026, 12, 18)) != first
+
+    def test_preview_key_unique_without_a_run_id(self, monkeypatch):
+        from datetime import date
+        from marketbrief.runner import _idempotency_key
+        monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+        d = date(2026, 12, 18)
+        assert _idempotency_key("preview", d) != _idempotency_key("preview", d)
+
+    def test_send_key_changes_with_the_week(self):
+        from datetime import date
+        from marketbrief.runner import _idempotency_key
+        assert (_idempotency_key("send", date(2026, 12, 18))
+                != _idempotency_key("send", date(2026, 12, 25)))
