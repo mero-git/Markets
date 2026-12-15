@@ -13,10 +13,15 @@
 #
 # Backstop: the Actions crons below. Over six consecutive Fridays these fired
 # between two and fourteen hours late and every run skipped, so nothing was
-# ever sent. They are kept now only because the late tolerance is wide enough
-# that a few hours of slippage still sends, on the correct Friday evening,
-# rather than skipping. Four of those six weeks landed while it was still
-# Friday in ET and would now have gone out.
+# ever sent. They work now because the late tolerance is five hours, so
+# slippage still sends on the correct Friday evening rather than skipping,
+# and because there are four of them spread across the evening rather than
+# one. Each firing is delayed independently, so more firings means a better
+# chance that one lands inside the window.
+#
+# As of the last check the routine above does NOT work: a routine-fired
+# session has no GitHub access to this repository, so its dispatch never
+# reaches the API. These crons are what actually deliver the note today.
 #
 # Double sending is prevented by the Resend idempotency key, which is keyed on
 # the date and mode, so even two runs reaching the send step deliver once.
@@ -25,8 +30,14 @@ name: Friday Markets Note
 
 on:
   schedule:
-    - cron: "30 20 * * 5"    # backstop: 16:30 ET under EDT
-    - cron: "30 21 * * 5"    # backstop: 16:30 ET under EST
+    # Four firings, not one, because each is delayed independently and by a
+    # variable amount. Whichever lands inside the window sends; the rest skip,
+    # and the idempotency key stops a second delivery. Spreading them across
+    # the evening turns an unreliable clock into a likely one.
+    - cron: "30 20 * * 5"
+    - cron: "30 21 * * 5"
+    - cron: "30 22 * * 5"
+    - cron: "30 23 * * 5"
   workflow_dispatch:
     inputs:
       mode:
